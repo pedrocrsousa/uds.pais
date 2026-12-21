@@ -235,8 +235,9 @@ function perfilKids(){
   const mk=myKids();
   return `<div class="card"><b>Os meus filhos</b>${mk.map(c=>`<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bd)"><div class="row"><span>${esc(c.name)} <span class="tag">${esc(c.cat)}</span></span><button class="b o" data-a="unlink" data-id="${c.id}">Sair</button></div>
   <div class="mu">Responsáveis: ${esc((c.guardians||[]).map(nm).join(", "))}</div>
-  <div class="mu">Código para convidar outro responsável: <b>${esc(c.code)}</b></div></div>`).join("")||'<div class="mu">Ainda sem filhos registados.</div>'}</div>
-  <div class="card"><b>Adicionar filho/a</b><input id="c-name" placeholder="Nome (ex.: Rui Santos)"><select id="c-cat">${CATS.map(c=>`<option>${c}</option>`).join("")}</select><button class="b" data-a="addChild">Adicionar</button>
+  <div class="mu">Código para convidar outro responsável: <b>${esc(c.code)}</b></div>
+  <div class="row" style="flex-wrap:nowrap;margin-top:6px"><input id="cn-${c.id}" inputmode="numeric" placeholder="Nº atribuído (opcional)" value="${esc(c.num||"")}" style="margin:0"><button class="b o" data-a="childNum" data-id="${c.id}" style="padding:8px 10px">Guardar nº</button></div></div>`).join("")||'<div class="mu">Ainda sem filhos registados.</div>'}</div>
+  <div class="card"><b>Adicionar filho/a</b><input id="c-name" placeholder="Nome (ex.: Rui Santos)"><select id="c-cat">${CATS.map(c=>`<option>${c}</option>`).join("")}</select><input id="c-num" inputmode="numeric" placeholder="Número atribuído (opcional)"><button class="b" data-a="addChild">Adicionar</button>
   <div class="mu" style="margin-top:8px">A equipa (A ou B) é decidida pelo Mister em cada convocatória.</div></div>
   ${mk.length?`<div class="card"><b>🥪 Preferência de pão (por defeito)</b><div class="mu" style="margin:6px 0">Fica selecionada em todos os jogos e pode ser mudada em cada jogo.</div>${mk.map(c=>`<div style="margin-top:8px">${esc(c.name)}<div class="chips">${OPTS.map(o=>`<label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;margin:0" data-dpref="${c.id}|${o}" ${(c.pref||[]).includes(o)?"checked":""}> ${o}</label>`).join("")}</div></div>`).join("")}</div>`:""}
   <div class="card"><b>Associar a um menino já registado</b><div class="mu" style="margin:6px 0">O outro pai/mãe (ou a pessoa com quem vive) dá-lhe o código do menino. Assim ficam os dois ligados ao mesmo filho, sem duplicar o menino.</div>
@@ -516,14 +517,15 @@ function pubRender(){
 
 /* ---------- NOTIFICAÇÕES, PREFERÊNCIAS E ADMINISTRAÇÃO ---------- */
 try{const p=new URLSearchParams(location.search).get("go");if(p){history.replaceState(null,"",location.pathname);localStorage.setItem("go",JSON.stringify({v:p.slice(0,160),t:Date.now()}))}}catch(e){}
-const NCATS=[["aniversarios","🎂 Aniversários"],["jogos","⚽ Jogos e alterações de calendário"],["convocatorias","📋 Convocatórias"],["paes","🥖 Pães"],["segurancas","🛡️ Seguranças"],["perdidos","🔎 Perdidos & Achados"],["presentes","🎁 Presentes de aniversário"],["acessos","👥 Pedidos de acesso (administradores)"]];
-const NICON={aniversarios:"🎂",jogos:"⚽",convocatorias:"📋",paes:"🥖",segurancas:"🛡️",perdidos:"🔎",presentes:"🎁",acessos:"👥"};
+const NGROUPS=[["Jogos",[["jogos","Informações sobre jogos"],["jogos_alteracoes","Alterações e cancelamentos de jogos"],["convocatorias","Convocatórias"],["paes","Pães"],["segurancas","Seguranças"]]],["Aniversários",[["aniversarios","Aniversários"]]],["Outras informações relevantes",[["perdidos","Perdidos & Achados"],["presentes","Presentes de aniversário"],["acessos","Pedidos de acesso (administradores)"]]]];
+const NCATS=NGROUPS.flatMap(g=>g[1]);
+const NICON={jogos:"⚽",jogos_alteracoes:"⚠️",convocatorias:"📋",aniversarios:"🎂",paes:"🥖",segurancas:"🛡️",perdidos:"🔎",presentes:"🎁",acessos:"👥"};
 let NB={on:false,list:[],unread:0,prefs:null,emailAvail:false,timer:0,open:false};
-let NA={loaded:false,err:false,status:null,cats:[],outbox:[],log:[],health:""};
+let NA={loaded:false,err:false,status:null,report:null,cats:[],outbox:[],log:[],ident:[],supp:[],health:""};
 let GP=[],GS={},GA={},GOK=false,GT=0;
 const fmtEUR=n=>Number(n).toLocaleString("pt-PT",{style:"currency",currency:"EUR"});
 function nbReset(){clearInterval(NB.timer);clearInterval(GT);NB={on:false,list:[],unread:0,prefs:null,emailAvail:false,timer:0,open:false};
-  NA={loaded:false,err:false,status:null,cats:[],outbox:[],log:[],health:""};GP=[];GS={};GA={};GOK=false;GT=0;
+  NA={loaded:false,err:false,status:null,report:null,cats:[],outbox:[],log:[],ident:[],supp:[],health:""};GP=[];GS={};GA={};GOK=false;GT=0;
   const e=document.getElementById("nbp");if(e)e.remove();const b=document.getElementById("bell");if(b)b.hidden=true;const n=document.getElementById("bell-n");if(n)n.hidden=true}
 function goTo(t){
   if(!t||!t.tab)return;
@@ -579,10 +581,11 @@ async function nbLoadPrefs(){
 }
 function prefsCard(){
   if(!NB.on||!NB.prefs)return "";
-  const rows=NB.prefs.filter(p=>p.category!="acessos"||isAdmin).map(p=>{const lab=(NCATS.find(c=>c[0]==p.category)||[p.category,p.category])[1];
-    const dis=p.enabled?"":"disabled";
-    return `<div style="padding:8px 0;border-top:1px solid var(--bd)"><div>${lab}${p.enabled?"":' <span class="mu">(desativada pelo administrador)</span>'}</div><div class="chips"><label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;margin:0" data-pf="${p.category}|site" ${p.site?"checked":""} ${dis}> No site</label><label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;margin:0" data-pf="${p.category}|email" ${p.email?"checked":""} ${dis}> E-mail</label></div></div>`}).join("");
-  return `<div class="card"><b>🔔 Notificações</b><div class="mu" style="margin:6px 0">Escolha o que quer receber e onde. O e-mail só é enviado se o ativar aqui${SESS&&SESS.user&&SESS.user.email?" (para "+esc(SESS.user.email)+")":""}.${NB.emailAvail?"":" O envio de e-mails ainda não foi ativado pelo administrador."} As alterações de jogos e convocatórias aparecem como <b>Importante</b>, mas seguem sempre as suas preferências.</div>${rows}</div>`;
+  const P=Object.fromEntries(NB.prefs.map(p=>[p.category,p]));
+  const row=([k,l])=>{const p=P[k];if(!p||(k=="acessos"&&!isAdmin))return "";const dis=p.enabled?"":"disabled";
+    return `<div style="padding:8px 0;border-top:1px solid var(--bd)"><div>${l}${p.enabled?"":' <span class="mu">(desativada pelo administrador)</span>'}</div><div class="chips"><label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;margin:0" data-pf="${k}|site" ${p.site?"checked":""} ${dis}> No site</label><label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;margin:0" data-pf="${k}|email" ${p.email?"checked":""} ${dis}> E-mail</label></div></div>`};
+  const groups=NGROUPS.map(([gt,items])=>{const rows=items.map(row).join("");return rows?`<div class="mu" style="margin-top:12px"><b>${gt}</b></div>${rows}`:""}).join("");
+  return `<div class="card"><b>🔔 Notificações</b><div class="mu" style="margin:6px 0">Escolha o que quer receber e onde. As preferências são só suas: outro encarregado da mesma criança pode escolher de forma diferente. O e-mail só é enviado se o ativar aqui${SESS&&SESS.user&&SESS.user.email?" (para "+esc(SESS.user.email)+")":""}.${NB.emailAvail?"":" O envio de e-mails ainda não foi ativado pelo administrador."} As alterações de jogos e convocatórias aparecem como <b>Importante</b>, mas seguem sempre as suas preferências.</div>${groups}</div>`;
 }
 document.addEventListener("change",async e=>{
   const d=e.target.dataset&&e.target.dataset.pf;if(!d||!NB.prefs)return;
@@ -597,13 +600,15 @@ document.addEventListener("change",async e=>{
 /* --- Administração das notificações --- */
 async function naLoad(){
   if(!isAdmin||!CUR_ID)return;const me=CUR_ID;
-  const [st,ca,ob,lg]=await Promise.all([sb.rpc("notification_admin_status"),
+  const [st,rp,ca,ob,lg,idn,sp]=await Promise.all([sb.rpc("notification_admin_status"),sb.rpc("notification_admin_report"),
     sb.from("notification_settings").select("category,enabled,lead_days,default_site"),
     sb.from("notification_outbox").select("id,user_id,category,kind,status,attempts,last_error,created_at,sent_at").order("created_at",{ascending:false}).limit(30),
-    sb.from("notification_log").select("level,kind,message,created_at").order("created_at",{ascending:false}).limit(15)]);
+    sb.from("notification_log").select("level,kind,message,created_at").order("created_at",{ascending:false}).limit(15),
+    sb.from("notification_identity").select("source,entity,name_text,cat,num,status,detail,candidates,last_seen").in("status",["unmatched","ambiguous"]).order("last_seen",{ascending:false}).limit(40),
+    sb.from("notification_suppressed").select("user_id,category,channel,reason,created_at").order("created_at",{ascending:false}).limit(30)]);
   if(me!==CUR_ID)return;
-  NA.err=!!st.error;NA.status=st.data||null;NA.cats=ca.data||[];NA.outbox=ob.data||[];NA.log=lg.data||[];NA.loaded=true;
-  const ids=[...new Set(NA.outbox.map(o=>o.user_id))].filter(i=>!N[i]);
+  NA.err=!!st.error;NA.status=st.data||null;NA.report=rp.data||null;NA.cats=ca.data||[];NA.outbox=ob.data||[];NA.log=lg.data||[];NA.ident=idn.data||[];NA.supp=sp.data||[];NA.loaded=true;
+  const ids=[...new Set([...NA.outbox.map(o=>o.user_id),...NA.supp.map(o=>o.user_id)])].filter(i=>!N[i]);
   if(ids.length&&user){try{const p=await user.profiles(ids);ids.forEach(i=>N[i]=(p[i]&&p[i].name)||"—")}catch(e){}}
   render();
 }
@@ -627,6 +632,15 @@ function notifAdminCard(){
   <div class="mu" style="margin-top:12px"><b>Categorias</b></div>
   ${NCATS.map(([k,l])=>{const c=NA.cats.find(x=>x.category==k)||{enabled:true,lead_days:null,default_site:true};
     return `<div style="padding:8px 0;border-top:1px solid var(--bd)"><div>${l}</div><div class="chips"><label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;margin:0" id="nc-e-${k}" ${c.enabled?"checked":""}> ativa</label><label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;margin:0" id="nc-s-${k}" ${c.default_site?"checked":""}> site ligado por omissão</label>${["paes","segurancas"].includes(k)?`<label class="chip" style="display:flex;gap:6px;align-items:center">antecedência <input id="nc-l-${k}" type="number" min="0" max="30" value="${c.lead_days??3}" style="width:64px;margin:0"> dias</label>`:""}<button class="b o" data-a="naCat" data-k="${k}" style="padding:6px 10px">Guardar</button></div></div>`}).join("")}
+  <div class="mu" style="margin-top:12px"><b>Resumo dos últimos 7 dias</b></div>
+  ${NA.report?`<div class="mu">Criadas no site: ${(NA.report.created_site||[]).map(x=>esc((NCATS.find(c=>c[0]==x.category)||[0,x.category])[1])+" "+x.n).join(" · ")||"nenhuma"}<br>E-mails: ${Object.entries(NA.report.email||{}).map(([k,v])=>(lab[k]||k)+" "+v).join(" · ")||"nenhum"}<br>Não criadas/enviadas: ${(NA.report.suppressed||[]).map(x=>`${esc((NCATS.find(c=>c[0]==x.category)||[0,x.category])[1])} · ${x.channel==="site"?"site":"e-mail"} · ${esc(x.reason)}: ${x.n}`).join("<br>")||"nenhuma"}</div>`:""}
+  <div class="mu" style="margin-top:12px"><b>Crianças por identificar</b></div>
+  <div class="mu">A identificação é automática (nome + escalão + número, quando existe) e repete-se de 15 em 15 minutos. Não é preciso associar nada à mão: corrija o nome, o escalão ou o número da criança ou do jogador, ou peça ao encarregado para registar o filho.${NA.report&&NA.report.identity?` Identificadas: ${NA.report.identity.matched} · ambíguas: ${NA.report.identity.ambiguous} · sem correspondência: ${NA.report.identity.unmatched}.`:""}</div>
+  ${NA.ident.map(x=>{const g=x.source=="convocatoria"?S.games.find(y=>y.id==x.entity):null,bd=x.source=="aniversario"?S.bdays.find(y=>y.id==x.entity):null;
+    const where=x.source=="convocatoria"?"Convocatória"+(g?" · "+gtitle(g).replace(/<[^>]+>/g,"")+" ("+esc(g.date||"")+")":""):"Aniversário"+(bd?" · "+esc(bd.name):"");
+    return `<div style="padding:6px 0;border-top:1px solid var(--bd)"><div class="row" style="flex-wrap:nowrap"><span>${esc(x.name_text)}${x.cat?" · "+esc(x.cat):""}${x.num?" · nº "+esc(x.num):""}</span><span class="nst" style="background:${x.status=="ambiguous"?"#e67e22":"#c0392b"}">${x.status=="ambiguous"?"ambígua":"sem correspondência"}</span></div><div class="mu">${where} · ${esc(x.detail||"")}</div></div>`}).join("")||'<div class="mu">Nenhum caso por resolver.</div>'}
+  <div class="mu" style="margin-top:12px"><b>Não criadas/enviadas por preferência ou categoria (últimas 30)</b></div>
+  ${NA.supp.map(x=>`<div class="mu" style="padding:4px 0;border-top:1px solid var(--bd)">${esc(nm(x.user_id))} · ${esc((NCATS.find(c=>c[0]==x.category)||[0,x.category])[1])} · ${x.channel==="site"?"site":"e-mail"} — ${esc(x.reason)} (${new Date(x.created_at).toLocaleDateString("pt-PT")})</div>`).join("")||'<div class="mu">Nenhuma.</div>'}
   <div class="mu" style="margin-top:12px"><b>Histórico de e-mails (últimos 30)</b></div>
   ${NA.outbox.map(o=>`<div style="padding:6px 0;border-top:1px solid var(--bd)"><div class="row" style="flex-wrap:nowrap"><span>${esc(nm(o.user_id))} · ${esc(o.category)}</span><span class="nst" style="background:${col[o.status]||"#667085"}">${lab[o.status]||o.status}</span></div><div class="mu">${new Date(o.created_at).toLocaleString("pt-PT")} · tentativas ${o.attempts}${o.last_error?" · "+esc(o.last_error):""}</div>${["failed","uncertain"].includes(o.status)?`<button class="b o" data-a="naRetry" data-id="${o.id}" style="padding:6px 10px;margin-top:4px">Reenviar${o.status=="uncertain"?" (verifique antes se não chegou)":""}</button>`:""}</div>`).join("")||'<div class="mu">Sem envios registados.</div>'}
   <div class="mu" style="margin-top:12px"><b>Registo do sistema (últimos 15)</b></div>
@@ -637,22 +651,6 @@ async function fnInvoke(action){
   const {data,error}=await sb.functions.invoke("smtp-probe",{body:{action}});
   if(error)return{ok:false,error:"A função smtp-probe não respondeu (instalada? segredos configurados?)"};
   return data||{ok:false,error:"Sem resposta"};
-}
-
-/* --- Aniversários: ligar à criança; convocados: ligar a crianças --- */
-const childOpts=()=>[...S.children].sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.cat)})</option>`).join("");
-function bdayLinkAdmin(){
-  if(!S.bdays.length)return "";
-  const ch=[...S.children].sort((a,b)=>a.name.localeCompare(b.name));
-  return `<div class="card"><b>🎂 Aniversários: ligar à criança</b><div class="mu" style="margin:6px 0">Sem ligação a uma criança registada, ninguém é notificado no dia do aniversário.</div>${S.bdays.map(b=>`<div style="margin-top:8px"><div>${esc(b.name)}</div><div class="row" style="flex-wrap:nowrap"><select id="bc-${esc(b.id)}" style="margin:0"><option value="">— sem ligação —</option>${ch.map(c=>`<option value="${esc(c.id)}" ${b.childId==c.id?"selected":""}>${esc(c.name)} (${esc(c.cat)})</option>`).join("")}</select><button class="b o" data-a="bdChild" data-id="${esc(b.id)}" style="padding:8px 10px">Guardar</button></div></div>`).join("")}</div>`;
-}
-function cvBlock(g){
-  const ch=S.children.filter(c=>!g.cat||canon(c.cat)==canon(g.cat)).sort((a,b)=>a.name.localeCompare(b.name));
-  if(!ch.length)return `<div class="mu" style="margin:6px 0">Ainda não há crianças registadas neste escalão para associar à convocatória.</div>`;
-  const lines=(g.players||"").split(/[\n,]+/).map(x=>x.trim()).filter(Boolean),has=Array.isArray(g.convocadosIds);
-  const sug=c=>{const n=norm(c.name);return lines.some(l=>norm(l)==n)&&ch.filter(x=>norm(x.name)==n).length==1};
-  const chk=c=>has?g.convocadosIds.includes(c.id):sug(c);
-  return `<div class="mu" style="margin-top:8px"><b>Crianças convocadas (para notificar os responsáveis)</b><br>${has?"":"Sugestão automática por nome exato: confirme e guarde. "}Só estas crianças geram notificações; nomes em texto sem criança registada não notificam ninguém.</div><div class="chips">${ch.map(c=>`<label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;margin:0" data-cv="${esc(g.id)}" value="${esc(c.id)}" ${chk(c)?"checked":""}> ${esc(c.name)}</label>`).join("")}</div>`;
 }
 
 /* --- Presentes: preço, contribuições e custo por contribuição --- */
@@ -819,6 +817,8 @@ document.addEventListener("change",async e=>{
 });
 document.addEventListener("toggle",e=>{const t=e.target;if(t.tagName=="DETAILS"&&t.classList.contains("pref")){t.open?openP.add(t.dataset.k):openP.delete(t.dataset.k)}},true);
 const usName=g=>"<b>"+esc((S.settings.short||"UD Santarém")+" '"+g.team+"'")+"</b>";
+/* gf = golos nossos, ga = golos do adversário; o resultado mostra-se sempre casa – fora */
+const gScore=g=>g.home===false?[g.ga,g.gf]:[g.gf,g.ga];
 const gtitle=g=>!g.opp?usName(g):(g.home===false?esc(g.opp)+" vs "+usName(g):usName(g)+" vs "+esc(g.opp));
 const ICON_G='<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="#EA4335" d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7z"/><circle cx="12" cy="9" r="2.8" fill="#fff"/></svg>';
 const ICON_W='<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="#33CCFF" d="M12 2.5c-4.7 0-8.5 3.5-8.5 7.9 0 1.4.4 2.7 1 3.8-.2 1.2-.7 2.3-1.5 3.1 1.6.2 3-.1 4.1-.8 1.1.5 2.3.8 3.6.8h.7c4.7 0 8.5-3.5 8.5-7.9S16.7 2.5 12 2.5z"/><circle cx="9" cy="10" r="1.1" fill="#000"/><circle cx="14.6" cy="10" r="1.1" fill="#000"/><path d="M8.8 13c1 1.3 2.4 1.9 3.6 1.9s2.2-.6 3-1.7" fill="none" stroke="#000" stroke-width="1.2" stroke-linecap="round"/></svg>';
@@ -844,7 +844,7 @@ function gameCard(g,forceOpen){
   <button type="button" class="gtoggle" data-a="gtoggle" data-id="${g.id}" aria-expanded="${open}"><span class="gl-t">${open?"Fechar detalhes":"Ver detalhes"}</span><span class="gch" aria-hidden="true">▾</span></button>
   <div class="gdet"><div class="gdet-in"><div style="padding-top:12px">
   <div class="gtimes"><div><span class="gl-l">Hora do encontro</span><b>${hhm(g.meet)}</b></div><div><span class="gl-l">Hora do jogo</span><b>${hhm(g.time)}</b></div></div>
-  ${done?`<div class="gl-l" style="margin-top:8px">Resultado</div><div class="score">${esc(g.gf)} – ${esc(g.ga)}</div>`:""}
+  ${done?`<div class="gl-l" style="margin-top:8px">Resultado</div><div class="score">${esc(gScore(g)[0])} – ${esc(gScore(g)[1])}</div>`:""}
   ${(g.cat||g.round||g.comp)?`<div class="mu" style="margin:6px 0">${esc([g.cat?g.cat+" "+g.team:"",g.round,g.comp].filter(Boolean).join(" · "))}</div>`:""}
   ${g.venue?`<div class="mu" style="margin-top:6px">Planeie o trajeto antes de iniciar a condução. <a href="#" data-a="venue" data-v="${esc(g.venue)}" style="color:var(--pri);font-weight:600">Alterar destino e ver fotografias</a></div>`:""}
   ${pl.length?`<div class="mu" style="margin-top:12px">Convocados (${pl.length})</div><div class="chips">${pl.map(p=>`<span class="chip">${esc(p)}</span>`).join("")}</div>`:`<div class="mu" style="margin:12px 0 8px">Convocatória ainda não publicada.</div>`}
@@ -853,8 +853,7 @@ function gameCard(g,forceOpen){
   ${canManage()?mainEditor(g):""}
   ${canManage()?`<details><summary>Editar resultado e convocatória</summary>
    <textarea id="pl-${g.id}" rows="4" placeholder="Convocados (um por linha)">${esc(g.players||"")}</textarea>
-   ${cvBlock(g)}
-   <div class="grid"><input id="gf-${g.id}" type="number" placeholder="Golos nossos" value="${esc(g.gf??"")}"><input id="ga-${g.id}" type="number" placeholder="Golos adversário" value="${esc(g.ga??"")}"></div>
+   <div class="grid"><input id="gf-${g.id}" type="number" placeholder="Golos nossos (UDS)" value="${esc(g.gf??"")}"><input id="ga-${g.id}" type="number" placeholder="Golos adversário" value="${esc(g.ga??"")}"></div>
    <div class="row"><button class="b" data-a="saveGame" data-id="${g.id}">Guardar</button>${isAdmin?`<button class="b r" data-a="del" data-c="games" data-id="${g.id}">Apagar</button>`:""}</div></details>`:""}
   </div></div></div></div>`;
 }
@@ -870,7 +869,7 @@ function calendar(){
   const WD=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"],srt=(a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||""));
   const line=g=>{
     const done=g.gf!==undefined&&g.gf!==""&&g.gf!==null,pl=(g.players||"").trim();
-    return `<button class="gl" data-a="day" data-k="${g.id}"><span class="tag" style="${g.team=="B"?"background:#e67e22":""}">${esc(g.team)}</span><b>${WD[new Date(g.date+"T12:00").getDay()]}</b><span class="mu">Encontro ${g.meet?esc(g.meet):"por definir"} · Jogo ${g.time?esc(g.time):"por definir"}</span><span style="flex:1 1 60%">${gtitle(g)}${g.cancelled===true?' <span class="tag" style="background:#c0392b">CANCELADO</span>':""}</span>${done?`<b>${esc(g.gf)}–${esc(g.ga)}</b>`:`<span>${pl?"✅":"⏳"}</span>`}<span class="mu" ${g.venue?`data-a="venue" data-v="${esc(g.venue)}"`:""} style="flex-basis:100%;${g.venue?"text-decoration:underline":""}">📍 ${esc(g.venue||"Local a definir")}</span></button>${sd==g.id?gameCard(g,true):""}`;
+    return `<button class="gl" data-a="day" data-k="${g.id}"><span class="tag" style="${g.team=="B"?"background:#e67e22":""}">${esc(g.team)}</span><b>${WD[new Date(g.date+"T12:00").getDay()]}</b><span class="mu">Encontro ${g.meet?esc(g.meet):"por definir"} · Jogo ${g.time?esc(g.time):"por definir"}</span><span style="flex:1 1 60%">${gtitle(g)}${g.cancelled===true?' <span class="tag" style="background:#c0392b">CANCELADO</span>':""}</span>${done?`<b>${esc(gScore(g)[0])}–${esc(gScore(g)[1])}</b>`:`<span>${pl?"✅":"⏳"}</span>`}<span class="mu" ${g.venue?`data-a="venue" data-v="${esc(g.venue)}"`:""} style="flex-basis:100%;${g.venue?"text-decoration:underline":""}">📍 ${esc(g.venue||"Local a definir")}</span></button>${sd==g.id?gameCard(g,true):""}`;
   };
   const sats=new Set();
   for(let d=1;d<=nd;d++){const w=new Date(y,mo-1,d).getDay();if(w==6)sats.add(d);else if(w==0)sats.add(d-1)}
@@ -950,7 +949,6 @@ function admin(){
    <button class="b" data-a="saveSettings">Guardar</button></div>
   <div class="card"><b>💡 Separador Ideias</b><div class="mu" style="margin:6px 0">Temporário (fase de teste). Estado: ${S.settings.ideas===false?"oculto":"visível"}</div><button class="b o" data-a="toggleIdeas">${S.settings.ideas===false?"Mostrar":"Ocultar"} para todos</button></div>
   ${notifAdminCard()}
-  ${bdayLinkAdmin()}
   ${contactsAdmin()}
   ${usersCard()}
   <div class="card"><b>🔒 Consentimentos RGPD (fotografias)</b><div class="mu" style="margin:6px 0">${S.consents.filter(c=>c.photos).length} aceitaram · ${S.consents.filter(c=>!c.photos).length} recusaram ou retiraram</div><div class="chips">${S.consents.map(c=>`<span class="chip">${c.photos?"✅":"❌"} ${esc(nm(c.id))} · ${new Date(c.t).toLocaleDateString("pt-PT")}</span>`).join("")}</div></div>
@@ -964,7 +962,7 @@ function admin(){
    <input id="g-date" type="date"><input id="g-time" type="time">
    <input id="g-venue" placeholder="Local / campo"><input id="g-opp" placeholder="Adversário">
    <button class="b" data-a="addGame">Adicionar jogo</button></div>
-  <div class="card"><b>Novo aniversário</b><input id="b-child" placeholder="Nome do menino"><input id="b-date" type="date"><select id="b-childid"><option value="">Criança registada (opcional, para notificar os responsáveis)</option>${childOpts()}</select>
+  <div class="card"><b>Novo aniversário</b><input id="b-child" placeholder="Nome do menino"><input id="b-date" type="date">
    <button class="b" data-a="addGift">Adicionar</button></div>
   <div class="card"><b>Local para o torneio</b><input id="v-name" placeholder="Nome do local"><input id="v-note" placeholder="Nota (opcional)">
    <button class="b" data-a="addVenue">Adicionar proposta</button></div>
@@ -1009,11 +1007,9 @@ document.addEventListener("click",async e=>{
     else if(a=="contrib")await toggle("contribs",id+"_"+uid,{gift:id,uid});
     else if(a=="vote")await db.collection("votes").doc(uid).set({venue:id});
     else if(a=="del"){const k=t.dataset.c+"/"+id;if(pend!=k){pend=k;setTimeout(()=>{if(pend==k)pend=""},4000);return toast("Toque outra vez para apagar")}pend="";await db.collection(t.dataset.c).doc(id).delete()}
-    else if(a=="saveGame"){const sel='input[data-cv="'+CSS.escape(id)+'"]',upd={players:v("pl-"+id),gf:v("gf-"+id),ga:v("ga-"+id)};
-      if(document.querySelector(sel))upd.convocadosIds=[...document.querySelectorAll(sel+":checked")].map(x=>x.value);
-      await db.collection("games").doc(id).update(upd);toast("Guardado ✓")}
+    else if(a=="saveGame"){await db.collection("games").doc(id).update({players:v("pl-"+id),gf:v("gf-"+id),ga:v("ga-"+id)});toast("Guardado ✓")}
     else if(a=="addGame"){if(!v("g-date"))return alert("Indique a data.");if(S.games.some(x=>x.team==v("g-team")&&x.date==v("g-date")))return toast("Já existe um jogo desta equipa nesse dia.");await db.collection("games").doc(newGameId(v("g-team"),v("g-date"))).set({team:v("g-team"),date:v("g-date"),time:v("g-time"),venue:v("g-venue"),opp:v("g-opp"),players:"",gf:"",ga:""})}
-    else if(a=="addGift"){const nn=v("b-child").trim(),dt=v("b-date");if(!nn||!dt)return toast("Indique o nome e a data.");await db.collection("bdays").doc(slug(nn)).set({name:nn,month:+dt.slice(5,7),day:+dt.slice(8,10),...(v("b-childid")?{childId:v("b-childid")}:{})})}
+    else if(a=="addGift"){const nn=v("b-child").trim(),dt=v("b-date");if(!nn||!dt)return toast("Indique o nome e a data.");await db.collection("bdays").doc(slug(nn)).set({name:nn,month:+dt.slice(5,7),day:+dt.slice(8,10)})}
     else if(a=="addVenue"){if(!v("v-name"))return;await db.collection("venues").doc(id8()).set({name:v("v-name"),note:v("v-note")})}
     else if(a=="saveSettings"){
       const d={name:v("s-name"),short:v("s-short"),color:v("s-color")},f=$("#s-logo").files[0];
@@ -1044,7 +1040,6 @@ document.addEventListener("click",async e=>{
     else if(a=="naCat"){const k=t.dataset.k,le=document.getElementById("nc-l-"+k);
       if(await rpcToast("notification_admin_set_category",{p_category:k,p_enabled:document.getElementById("nc-e-"+k).checked,p_lead:le?+le.value:null,p_default_site:document.getElementById("nc-s-"+k).checked},"Categoria guardada."))await naLoad()}
     else if(a=="naRetry"){if(await rpcToast("notification_admin_retry",{p_id:id},"Marcado para reenvio."))await naLoad()}
-    else if(a=="bdChild"){if(!isAdmin)return;await db.collection("bdays").doc(id).update({childId:v("bc-"+id)});toast("Guardado ✓")}
     else if(a=="gCancel"){if(!isAdmin)return;const g=S.games.find(x=>x.id==id);if(!g)return;const k="gc"+id;
       if(pend!=k){pend=k;setTimeout(()=>{if(pend==k)pend=""},4000);return toast(g.cancelled===true?"Toque outra vez para reativar o jogo":"Toque outra vez para cancelar o jogo e avisar os pais")}
       pend="";await db.collection("games").doc(id).update({cancelled:g.cancelled!==true});toast(g.cancelled===true?"Jogo reativado.":"Jogo cancelado.")}
@@ -1123,10 +1118,11 @@ document.addEventListener("click",async e=>{
       for(const p of i.photos||[]){try{await assets.delete(p)}catch(e){}}
       for(const r of S.lfreplies.filter(r=>r.item==id)){if(r.uid==uid||canManage())for(const p of r.photos||[]){try{await assets.delete(p)}catch(e){}}await db.collection("lfreplies").doc(r.id).delete()}
       await db.collection("lostfound").doc(id).delete();toast("Ocorrência apagada.")}
-    else if(a=="addChild"){const nome=v("c-name").trim(),cat=v("c-cat");if(!nome||!cat)return toast("Indique o nome e o escalão.");
-      const dup=S.children.find(c=>norm(c.name)==norm(nome)&&canon(c.cat)==canon(cat));
+    else if(a=="addChild"){const nome=v("c-name").trim(),cat=v("c-cat"),num=v("c-num").trim();if(!nome||!cat)return toast("Indique o nome e o escalão.");if(num&&!/^\d{1,9}$/.test(num))return toast("O número deve ter só algarismos (até 9).");
+      const dup=S.children.find(c=>norm(c.name)==norm(nome)&&canon(c.cat)==canon(cat)&&(!num||!c.num||c.num==num));
       if(dup)return toast((dup.guardians||[]).includes(uid)?"Este menino já está na sua lista.":"Este menino já está registado. Peça o código ao outro responsável e use «Associar».");
-      const code=newCode();await db.collection("children").doc("c-"+slug(nome)+"-"+code.toLowerCase()).set({name:nome,cat,code,guardians:[uid],t:Date.now()});$("#c-name").value=""}
+      const code=newCode();await db.collection("children").doc("c-"+slug(nome)+"-"+code.toLowerCase()).set({name:nome,cat,code,guardians:[uid],t:Date.now(),...(num?{num}:{})});$("#c-name").value="";$("#c-num").value=""}
+    else if(a=="childNum"){const num=v("cn-"+id).trim();if(num&&!/^\d{1,9}$/.test(num))return toast("O número deve ter só algarismos (até 9).");const c=S.children.find(x=>x.id==id);if(!c||!(c.guardians||[]).includes(uid))return;await db.collection("children").doc(id).update({num});toast("Número guardado ✓")}
     else if(a=="joinChild"){const code=v("c-code").trim().toUpperCase();if(!code)return toast("Escreva o código.");
       const r=window.joinChildRpc?await window.joinChildRpc(code):await joinLocal(code);toast(r?"Associado a "+r+".":"Código não encontrado.");$("#c-code").value=""}
     else if(a=="unlink"){const k="u"+id;if(pend!=k){pend=k;setTimeout(()=>{if(pend==k)pend=""},4000);return toast("Toque outra vez para deixar de ser responsável por este menino")}pend="";
@@ -1163,7 +1159,11 @@ async function parsePdf(file){
   const dm=t.match(/DATA:\s*(\d\d)\/(\d\d)\/(\d{4})[^\d]*?(\d\d:\d\d)/i)||[];
   const meet=(t.match(/HORA DE ENCONTRO:\s*\d\d\/\d\d\/\d{4}\s*\S*\s*(\d\d:\d\d)/i)||[])[1]||"";
   const seg=m(/Nome\s+Assinatura\s+Observa..es\s+(.*?)\s+Informa..o adicional/i);
-  const players=seg.split(/\s(?=\d{1,2}\s+\p{Lu})/u).map(p=>(p.match(/^\d{1,2}\s+(.+?)(?:\s*\|.*)?$/)||[])[1]).filter(Boolean).join("\n");
+  const rows=(()=>{const out=[];let rest=seg,k=1;
+    for(;;){const m=rest.match(new RegExp("^\\s*"+k+"\\s+(?:(\\d{1,3})\\s+)?(\\p{L}[^|]*?)\\s*(?:\\|[^|]*?)?(?=\\s+"+(k+1)+"\\s+(?:\\d{1,3}\\s+)?\\p{Lu}|\\s*$)","u"));
+      if(!m)break;out.push(m[2].trim()+(m[1]?" (nº "+m[1]+")":""));rest=rest.slice(m[0].length);k++}
+    return out})();
+  const players=(rows.length?rows:seg.split(/\s(?=\d{1,2}\s+\p{Lu})/u).map(p=>(p.match(/^\d{1,2}\s+(.+?)(?:\s*\|.*)?$/)||[])[1]).filter(Boolean)).join("\n");
   let notes=m(/LOCAL:\s*_*\s*(.*?)\s*_{4,}\s*\(treinador\)/i);
   const tr=m(/PR.XIMO TREINO:\s*([^_]*?)\s*HORA:/i);if(tr)notes="Próximo treino: "+tr+". "+notes;
   if(!dm[1]&&!players)throw new Error("formato não reconhecido");
