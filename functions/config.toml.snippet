@@ -1,0 +1,6 @@
+# Acrescentar a supabase/config.toml do seu projeto (ou usar as opções equivalentes no deploy):
+[functions.notify-dispatch]
+verify_jwt = false          # autenticada pelo segredo x-notify-secret (chamada pelo Cron)
+
+[functions.smtp-probe]
+verify_jwt = true           # só utilizadores com sessão; a função confirma que é administrador
