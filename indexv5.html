@@ -1192,7 +1192,7 @@ document.addEventListener("change",async e=>{
 });
 
 /* ---------- SUPABASE (camada de dados) ---------- */
-const SB_URL="https://ucytepbzzxzjzdwciinl.supabase.co",SB_KEY="sb_publishable_GpEalEJCnwJZJ4zvIM29Tw_Bn_ptZFL";
+const SB_URL="https://ucytepbzzxzjzdwciinl.supabase.co",SB_KEY="ssb_publishable_GpEalEJCnwJZJ4zvIM29Tw_Bn_ptZFL";
 const sb=supabase.createClient(SB_URL,SB_KEY);
 let SESS=null,ROLE="",CLUB=null;window.HOLD=true;
 /* ---------- CONTROLO DE SESSÕES ---------- */
@@ -1264,9 +1264,9 @@ async function showClubs(){
 async function boot(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){showLogin(LINK_ERR||"");return false}
-  SESS=session;CUR_ID=session.user.id;GEN++;setWho({email:session.user.email},session);let prof=null;
-  for(let i=0;i<5&&!prof;i++){const r=await sb.from("profiles").select("*").eq("id",session.user.id).maybeSingle();prof=r.data;if(!prof)await new Promise(r=>setTimeout(r,700))}
-  if(!prof){screen('<div class="empty">Não foi possível carregar o perfil. Atualize a página ou termine a sessão e entre de novo.</div>');return false}
+  SESS=session;CUR_ID=session.user.id;GEN++;setWho({email:session.user.email},session);let prof=null,perr=null;
+  for(let i=0;i<5&&!prof;i++){const r=await sb.from("profiles").select("*").eq("id",session.user.id).maybeSingle();prof=r.data;perr=r.error;if(!prof)await new Promise(r=>setTimeout(r,700))}
+  if(!prof){screen('<div class="empty">Não foi possível carregar o perfil. Atualize a página ou termine a sessão e entre de novo.<div class="mu" style="margin-top:8px">Detalhe técnico: '+esc(perr?(perr.code?perr.code+" – ":"")+perr.message:"perfil não encontrado para esta conta (sem erro do servidor)")+'</div><button class="b o" id="lo2" style="margin-top:10px">Terminar sessão</button></div>');const b=$("#lo2");if(b)b.onclick=()=>doLogout();return false}
   setWho(prof,session);if(!prof.club_id){await showClubs();return false}
   CLUB=prof.club_id;
   const {data:club}=await sb.from("clubs").select("id,name,settings").eq("id",CLUB).maybeSingle();
