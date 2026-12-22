@@ -649,7 +649,8 @@ function notifAdminCard(){
 async function rpcToast(name,args,ok){const {error}=await sb.rpc(name,args);if(error){toast(error.message||"Não foi possível concluir.");return false}if(ok)toast(ok);return true}
 async function fnInvoke(action){
   const {data,error}=await sb.functions.invoke("smtp-probe",{body:{action}});
-  if(error)return{ok:false,error:"A função smtp-probe não respondeu (instalada? segredos configurados?)"};
+  if(error){let st="",tx="";try{const r=error.context;if(r&&r.status)st=" (HTTP "+r.status+")";if(r&&r.text)tx=(await r.text()).slice(0,300)}catch(e){}
+    return{ok:false,error:"A função smtp-probe não respondeu (instalada? segredos configurados?)"+st+(tx?" — "+tx:(error.name?" — "+error.name:""))}}
   return data||{ok:false,error:"Sem resposta"};
 }
 
