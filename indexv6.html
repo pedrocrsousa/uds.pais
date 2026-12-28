@@ -71,6 +71,9 @@ a.vl{display:block;text-align:center;text-decoration:none;margin-top:8px}
 .nbi{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin-top:8px;color:var(--tx);font:inherit}
 .nbi.un{border-color:var(--pri);background:var(--chip)}
 .nst{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:700;color:#fff}
+.fpflink{display:flex;align-items:center;gap:10px;text-decoration:none;background:var(--card,#fff);border:1.5px solid var(--pri);color:var(--pri);border-radius:12px;padding:11px 14px;margin:0 0 10px;font-weight:700;font-size:15px;min-height:48px}
+.fpflink small{display:block;font-weight:500;color:var(--mu,#667085);font-size:12px;margin-top:1px}
+.fpflink .ic{font-size:22px;line-height:1}
 </style></head>
 <body>
 <header><img id="logo" alt="" hidden><h1 id="cname">Espaço dos Pais</h1><div id="who" hidden><span id="who-n"></span><span id="who-e"></span><button type="button" data-a="logout">Terminar sessão</button></div><button type="button" id="bell" data-a="nbToggle" aria-label="Notificações" hidden>🔔<span id="bell-n" hidden></span></button></header>
@@ -480,6 +483,18 @@ const isUsName=n=>usAliases().some(a=>norm(n).includes(a));
 function delegCard(){const P=(S.people||[]).filter(p=>["member","admin","owner"].includes(p.role));
   return `<div class="card"><b>🎽 Delegados</b><div class="mu" style="margin:4px 0 8px">O delegado gere os dados dos jogos (equipas, data, hora, campo, resultado, convocatória), os seguranças e os Perdidos & Achados. Pode acumular com o papel de administrador.</div>${P.map(p=>`<div class="row" style="margin-top:8px"><span>${esc(p.name||"(sem nome)")} ${p.delegate?'<span class="tag">Delegado</span>':""}<br><span class="mu">${esc(p.email)}</span></span><button class="b ${p.delegate?"o":""}" data-a="${p.delegate?"dlgOff":"dlgOn"}" data-id="${p.id}" style="padding:6px 10px">${p.delegate?"Retirar":"Tornar delegado"}</button></div>`).join("")||'<div class="mu">Sem utilizadores aprovados.</div>'}</div>`}
 
+/* ---------- LINK DA FPF (classificação, calendário e resultados oficiais) ---------- */
+const FPF_DEFAULT="https://resultados.fpf.pt/Competition/Details?competitionId=30272&seasonId=106";
+function fpfUrl(st){   // só http/https; vazio = escondido; sem definição = link por omissão
+  const u=st&&st.fpf_url!==undefined?String(st.fpf_url||"").trim():FPF_DEFAULT;
+  if(!u)return "";try{const x=new URL(u);return x.protocol=="https:"||x.protocol=="http:"?x.href:""}catch(e){return ""}
+}
+function fpfLink(st){
+  const u=fpfUrl(st);if(!u)return "";
+  const tx=((st&&st.fpf_text)||"").trim()||"Classificação e resultados oficiais";
+  return `<a class="fpflink" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><span class="ic">📊</span><span>${esc(tx)}<small>Ver na FPF ↗</small></span></a>`;
+}
+
 /* ---------- CALENDÁRIO PÚBLICO ---------- */
 const PUB={clubs:[],club:null,rows:[],cm:new Date().toISOString().slice(0,7),err:false};let PUBWANT="";
 async function loadPublic(){
@@ -510,6 +525,7 @@ function pubRender(){
   const oth=PUB.rows.filter(g=>g.date.startsWith(PUB.cm)&&![0,6].includes(new Date(g.date+"T12:00").getDay())).sort(srt);
   const title=new Date(y,mo-1,1).toLocaleDateString("pt-PT",{month:"long",year:"numeric"});
   box.innerHTML=`<h2>📅 Calendário de jogos${PUB.clubs.length>1?"":" · "+esc(PUB.club.name)}</h2>`+(PUB.clubs.length>1?`<div class="chips">${PUB.clubs.map(c=>`<button class="b ${c.id==PUB.club.id?"":"o"}" data-a="pubc" data-id="${c.id}" style="padding:6px 10px">${esc(c.name)}</button>`).join("")}</div>`:"")+
+    fpfLink(PUB.club.settings)+
     `<div class="row" style="margin:6px 0 10px"><button class="b o" data-a="pubm" data-k="-1">‹</button><b style="text-transform:capitalize">${title}</b><button class="b o" data-a="pubm" data-k="1">›</button></div>`+blocks+
     (oth.length?`<div class="card" style="padding:10px 14px"><b>Outros dias</b>${oth.map(line).join("")}</div>`:"")+
     `<div class="mu" style="text-align:center;margin-top:6px">Calendário público: equipas, data, hora e campo. Para ver o resto, inicie sessão.</div>`;
@@ -861,7 +877,7 @@ function gameCard(g,forceOpen){
 let jv="lista",cm=new Date().toISOString().slice(0,7),sd="";
 function jogos(){
   const b=(k,l)=>`<button class="b ${jv==k?"":"o"}" data-a="jv" data-k="${k}">${l}</button>`;
-  return `<div class="grid" style="margin-bottom:10px">${b("lista","Lista")}${b("cal","Calendário")}</div>`+filterBar()+(jv=="cal"?calendar():lista());
+  return fpfLink(S.settings)+`<div class="grid" style="margin-bottom:10px">${b("lista","Lista")}${b("cal","Calendário")}</div>`+filterBar()+(jv=="cal"?calendar():lista());
 }
 const isoD=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 function calendar(){
@@ -1042,6 +1058,8 @@ function admin(){
    <input id="s-short" placeholder="Nome curto nos jogos (ex.: UD Santarém)" value="${esc(st.short||"")}">
    <label class="mu">Cor principal</label><input id="s-color" type="color" value="${esc(st.color||"#1d6fd1")}" style="height:44px">
    <label class="mu">Logotipo</label><input id="s-logo" type="file" accept="image/*">
+   <label class="mu">Link da competição (FPF) — aparece em Jogos e no calendário público. Deixe vazio para esconder.</label><input id="s-fpf" type="url" inputmode="url" placeholder="https://resultados.fpf.pt/…" value="${esc(st.fpf_url!==undefined?st.fpf_url:FPF_DEFAULT)}">
+   <label class="mu">Texto do botão</label><input id="s-fpft" maxlength="60" placeholder="Classificação e resultados oficiais" value="${esc(st.fpf_text||"")}">
    <button class="b" data-a="saveSettings">Guardar</button></div>
   <div class="card"><b>💡 Separador Ideias</b><div class="mu" style="margin:6px 0">Temporário (fase de teste). Estado: ${S.settings.ideas===false?"oculto":"visível"}</div><button class="b o" data-a="toggleIdeas">${S.settings.ideas===false?"Mostrar":"Ocultar"} para todos</button></div>
   ${notifAdminCard()}
@@ -1136,7 +1154,8 @@ document.addEventListener("click",async e=>{
     else if(a=="addGift"){const nn=v("b-child").trim(),dt=v("b-date");if(!nn||!dt)return toast("Indique o nome e a data.");await db.collection("bdays").doc(slug(nn)).set({name:nn,month:+dt.slice(5,7),day:+dt.slice(8,10)})}
     else if(a=="addVenue"){if(!v("v-name"))return;await db.collection("venues").doc(id8()).set({name:v("v-name"),note:v("v-note")})}
     else if(a=="saveSettings"){
-      const d={name:v("s-name"),short:v("s-short"),color:v("s-color")},f=$("#s-logo").files[0];
+      const fu=v("s-fpf").trim();if(fu){let ok=false;try{const x=new URL(fu);ok=x.protocol=="https:"||x.protocol=="http:"}catch(e){}if(!ok)return toast("O link da FPF tem de começar por https://")}
+      const d={name:v("s-name"),short:v("s-short"),color:v("s-color"),fpf_url:fu,fpf_text:v("s-fpft").trim().slice(0,60)},f=$("#s-logo").files[0];
       if(f&&assets)d.logo=(await assets.upload(f,"logo")).id;
       await db.collection("settings").doc("club").set({...S.settings,...d});alert("Guardado")}
     else if(a=="addKids"){for(const n of v("kids-in").split("\n").map(s=>s.trim()).filter(Boolean))if(!knownKid(n))await db.collection("kids").doc(slug(n)).set({name:n});$("#kids-in").value=""}
@@ -1314,6 +1333,7 @@ document.addEventListener("change",async e=>{
   for(const f of fs){try{m.textContent="A ler "+f.name+"…";D.push(await parsePdf(f))}catch(err){m.textContent="Não consegui ler "+f.name+": "+(err.message||err);return}}
   e.target.value="";document.activeElement.blur();render();
 });
+
 /* ---------- SUPABASE (camada de dados) ---------- */
 const SB_URL="https://ucytepbzzxzjzdwciinl.supabase.co",SB_KEY="sb_publishable_GpEalEJCnwJZJ4zvIM29Tw_Bn_ptZFL";
 const sb=supabase.createClient(SB_URL,SB_KEY);
