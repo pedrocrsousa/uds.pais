@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-PT"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Clube · Espaço dos Pais</title>
+<title>Bancada365 · União de Santarem</title>
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--pri:#1d6fd1;--bg:#f5f6f8;--card:#fff;--tx:#1b1f24;--mu:#667085;--bd:#e3e6ea;--chip:#eef1f5;color-scheme:light dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -76,7 +76,7 @@ a.vl{display:block;text-align:center;text-decoration:none;margin-top:8px}
 .fpflink .ic{font-size:22px;line-height:1}
 </style></head>
 <body>
-<header><img id="logo" alt="" hidden><h1 id="cname">Espaço dos Pais</h1><div id="who" hidden><span id="who-n"></span><span id="who-e"></span><button type="button" data-a="logout">Terminar sessão</button></div><button type="button" id="bell" data-a="nbToggle" aria-label="Notificações" hidden>🔔<span id="bell-n" hidden></span></button></header>
+<header><img id="logo" alt="" hidden><h1 id="cname">Bancada365</h1><div id="who" hidden><span id="who-n"></span><span id="who-e"></span><button type="button" data-a="logout">Terminar sessão</button></div><button type="button" id="bell" data-a="nbToggle" aria-label="Notificações" hidden>🔔<span id="bell-n" hidden></span></button></header>
 <nav id="nav"></nav>
 <main id="view"><div class="empty">A carregar…</div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -102,7 +102,7 @@ function draw(){if(window.HOLD)return;
   const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&$("#view").contains(a))return;
   const st=S.settings;
   document.documentElement.style.setProperty("--pri",st.color||"#1d6fd1");
-  $("#cname").textContent=st.name||"Espaço dos Pais";
+  $("#cname").textContent=st.name||"Bancada365";
   const lg=$("#logo");if(st.logo){lg.src=img(st.logo);lg.hidden=false}else lg.hidden=true;
   const tabs=(isAdmin?[...TABS,["admin","⚙️ Admin"]]:TABS).filter(([k])=>k!="ideas"||S.settings.ideas!==false);
   $("#nav").innerHTML=tabs.map(([k,l])=>`<button data-a="tab" data-k="${k}" class="${k==tab?"on":""}">${l}${k=="prendas"&&pendingCount()?" 🔴":""}</button>`).join("");
@@ -1399,7 +1399,7 @@ function showLogin(msg){try{const c=JSON.parse(localStorage.getItem("club")||"nu
     m("Link enviado! Abra o email e toque no link (veja também o spam). Use sempre o link mais recente.");wait(60)}}
 function showName(){screen(`<div class="card"><b>Bem-vindo(a)!</b><div class="mu" style="margin:6px 0">Como se chama? (Aparece ao administrador e nas contribuições.)</div><input id="nm-in" placeholder="O seu nome"><button class="b" id="nm-go">Continuar</button></div>`);
   $("#nm-go").onclick=async()=>{const n=$("#nm-in").value.trim();if(!n)return;const {error}=await sb.rpc("set_my_name",{n});if(error)return toast(error.message);location.reload()}}
-function applyClub(st){document.documentElement.style.setProperty("--pri",st.color||"#1d6fd1");$("#cname").textContent=st.name||"Espaço dos Pais";const lg=$("#logo");if(st.logo){lg.src=img(st.logo);lg.hidden=false}else lg.hidden=true}
+function applyClub(st){document.documentElement.style.setProperty("--pri",st.color||"#1d6fd1");$("#cname").textContent=st.name||"Bancada365";const lg=$("#logo");if(st.logo){lg.src=img(st.logo);lg.hidden=false}else lg.hidden=true}
 async function showClubs(){
   const {data}=await sb.from("clubs").select("id,name,settings").order("name");
   screen(`<div class="card"><b>Escolha o seu clube</b><div class="mu" style="margin:6px 0">O administrador do clube terá de aprovar o seu acesso.</div>${(data||[]).map(c=>`<button class="b o" data-club="${c.id}" style="display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;text-align:left">${c.settings&&c.settings.logo?`<img src="${img(c.settings.logo)}" alt="" style="width:32px;height:32px;border-radius:6px;object-fit:cover">`:""}<span>${esc(c.name)}</span></button>`).join("")||'<div class="mu">Ainda não há clubes registados.</div>'}</div>`);
